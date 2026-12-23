@@ -672,23 +672,11 @@ proto.plot = function(sceneData, fullLayout, layout) {
 
     // Update ranges (needs to be called *after* objects are added due to updates)
     var sceneBounds = [[0, 0, 0], [0, 0, 0]];
-    var axisDataRange = [];
-    var axisTypeRatios = {};
+    var paddedScale = [];
+    var hasPadding = false;
 
     for(i = 0; i < 3; ++i) {
         axis = fullSceneLayout[axisProperties[i]];
-        axisType = axis.type;
-
-        if(axisType in axisTypeRatios) {
-            axisTypeRatios[axisType].acc *= dataScale[i];
-            axisTypeRatios[axisType].count += 1;
-        } else {
-            axisTypeRatios[axisType] = {
-                acc: dataScale[i],
-                count: 1
-            };
-        }
-
         var range;
 
         if(axis.autorange) {
@@ -703,6 +691,7 @@ proto.plot = function(sceneData, fullLayout, layout) {
                 var obj = objects[j];
                 var objBounds = obj.bounds;
                 var pad = obj._trace.data._pad || 0;
+                if(pad) hasPadding = true;
 
                 if(obj.constructor.name === 'ErrorBars' && axis._lowerLogErrorBound) {
                     sceneBounds[0][i] = Math.min(sceneBounds[0][i], axis._lowerLogErrorBound);
@@ -761,7 +750,6 @@ proto.plot = function(sceneData, fullLayout, layout) {
             sceneBounds[0][i] -= 1;
             sceneBounds[1][i] += 1;
         }
-        axisDataRange[i] = sceneBounds[1][i] - sceneBounds[0][i];
 
         axis.range = [
             sceneBounds[0][i],
@@ -769,6 +757,8 @@ proto.plot = function(sceneData, fullLayout, layout) {
         ];
 
         axis.limitRange();
+        var span = Math.abs(axis.range[1] - axis.range[0]);
+        paddedScale[i] = span ? 1 / span : dataScale[i];
 
         // Update plot bounds
         scene.glplot.setBounds(i, {
@@ -789,12 +779,28 @@ proto.plot = function(sceneData, fullLayout, layout) {
         aspectRatio = [userRatio.x, userRatio.y, userRatio.z];
     } else if(aspectmode === 'auto' || aspectmode === 'data') {
         var axesScaleRatio = [1, 1, 1];
+        // Padded geometry (cones and streamtubes) can extend beyond the input
+        // positions. Match the displayed ranges without changing trace scaling.
+        var aspectScale = aspectmode === 'data' && hasPadding ? paddedScale : dataScale;
+        var axisTypeRatios = {};
+        for(i = 0; i < 3; ++i) {
+            axisType = fullSceneLayout[axisProperties[i]].type;
+            if(axisType in axisTypeRatios) {
+                axisTypeRatios[axisType].acc *= aspectScale[i];
+                axisTypeRatios[axisType].count += 1;
+            } else {
+                axisTypeRatios[axisType] = {
+                    acc: aspectScale[i],
+                    count: 1
+                };
+            }
+        }
         // Compute axis scale per category
         for(i = 0; i < 3; ++i) {
             axis = fullSceneLayout[axisProperties[i]];
             axisType = axis.type;
             var axisRatio = axisTypeRatios[axisType];
-            axesScaleRatio[i] = Math.pow(axisRatio.acc, 1.0 / axisRatio.count) / dataScale[i];
+            axesScaleRatio[i] = Math.pow(axisRatio.acc, 1.0 / axisRatio.count) / aspectScale[i];
         }
 
         if(aspectmode === 'data') {
