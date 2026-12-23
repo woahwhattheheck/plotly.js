@@ -564,4 +564,26 @@ describe('Gl3d layout edge cases', function() {
         })
         .then(done, done.fail);
     });
+    it('@gl should keep square data square when a cone pads the axis ranges', function(done) {
+        function checkScale() {
+            var scene = gd._fullLayout.scene;
+            var xr = scene.xaxis.range;
+            var yr = scene.yaxis.range;
+            expect(scene.aspectratio.x / scene.aspectratio.y)
+                .toBeCloseTo(Math.abs((xr[1] - xr[0]) / (yr[1] - yr[0])), 8);
+        }
+
+        Plotly.newPlot(gd, [{
+            type: 'scatter3d', mode: 'lines',
+            x: [0, 1, 1, 0, 0], y: [0, 0, 1, 1, 0], z: [0, 0, 0, 0, 0]
+        }, {
+            type: 'cone', x: [2.25], y: [0.5], z: [0.25],
+            u: [1], v: [0], w: [0], anchor: 'tail', sizemode: 'absolute', sizeref: 1
+        }], {scene: {aspectmode: 'data'}})
+        .then(checkScale)
+        .then(function() { return Plotly.restyle(gd, {visible: 'legendonly'}, [1]); })
+        .then(checkScale)
+        .then(done, done.fail);
+    });
+
 });
